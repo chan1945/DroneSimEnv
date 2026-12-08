@@ -1,6 +1,6 @@
 # 키보드 수동 조종 패키지 설계
 
-ROS 2 Humble 패키지 `drone_keyboard_control`을 `drone/drone_ws/src/`에 두고, Drone 컨테이너에서 두 노드를 별도 프로세스로 실행한다. 조작 규칙은 [확정된 요구사항](intent/keyboard-rc-control.md)을 따른다.
+ROS 2 Jazzy 패키지 `drone_keyboard_control`을 `drone/drone_ws/src/`에 두고, Drone 컨테이너에서 두 노드를 별도 프로세스로 실행한다. 조작 규칙은 [확정된 요구사항](intent/keyboard-rc-control.md)을 따른다.
 
 ## 노드와 인터페이스
 

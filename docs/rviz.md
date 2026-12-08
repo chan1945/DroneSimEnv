@@ -1,7 +1,7 @@
 # RViz2
 
 RViz2 starts automatically in the Drone container when `sim_run.sh` launches
-the simulation with a GUI display available. ROS 2 Humble's desktop package
+the simulation with a GUI display available. ROS 2 Jazzy's desktop package
 already includes RViz2; no additional installation is required for the current
 Drone image.
 

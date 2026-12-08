@@ -14,7 +14,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # SERVICES: 생성·삭제 대상인 세 컨테이너 이름을 배열로 보관해 정리 범위를 제한합니다.
 SERVICES=("simulation" "drone" "ground")
 # CUDA_VERSION: sim_build.sh와 같은 버전 문자열을 사용해 실행할 이미지 태그를 구성합니다.
-CUDA_VERSION="13.3.0"
+CUDA_VERSION="13.5.0"
 # SIMULATION_IMAGE: CUDA_VERSION을 태그에 넣어 PX4 SITL·Gazebo 이미지의 로컬 이름을 구성합니다.
 SIMULATION_IMAGE="dronesimenv/simulation:cuda${CUDA_VERSION}"
 # DRONE_IMAGE: CUDA_VERSION을 태그에 넣어 ROS 2·DDS Agent 이미지의 로컬 이름을 구성합니다.

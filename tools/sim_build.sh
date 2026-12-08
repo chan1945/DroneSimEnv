@@ -15,11 +15,11 @@ DOCKERFILE_DIR="${SCRIPT_DIR}/docker"
 GIT_CLONE_DIR="${SCRIPT_DIR}/_git_clones"
 
 # CUDA_VERSION: 공통·서비스 이미지 태그에 동일하게 넣을 CUDA 버전이며 sim_run.sh의 값과 맞춰야 합니다.
-CUDA_VERSION="13.3.0"
+CUDA_VERSION="13.5.0"
 # BASE_IMAGE: CUDA_VERSION을 태그로 사용하는 공통 도구 이미지 이름이며 base_amd64 타깃을 빌드해 생성합니다.
 BASE_IMAGE="dronesimenv/base_amd64:cuda${CUDA_VERSION}"
-# ROS2_HUMBLE_IMAGE: CUDA·Humble 버전을 태그에 넣은 공통 ROS 2 이미지이며 서비스 빌드 인자로도 전달합니다.
-ROS2_HUMBLE_IMAGE="dronesimenv/ros2_humble:cuda${CUDA_VERSION}-humble"
+# ROS2_JAZZY_IMAGE: CUDA·Jazzy 버전을 태그에 넣은 공통 ROS 2 이미지이며 서비스 빌드 인자로도 전달합니다.
+ROS2_JAZZY_IMAGE="dronesimenv/ros2_jazzy:cuda${CUDA_VERSION}-jazzy"
 # SIMULATION_IMAGE: 공통 ROS 2 이미지에 PX4·Gazebo·ROS-Gazebo 브리지를 추가한 서비스 이미지 태그입니다.
 SIMULATION_IMAGE="dronesimenv/simulation:cuda${CUDA_VERSION}"
 # DRONE_IMAGE: 공통 ROS 2 이미지에 DDS Agent·PX4 메시지·사용자 workspace를 추가한 서비스 이미지 태그입니다.
@@ -55,7 +55,7 @@ Usage:
 
 Builds these images in dependency order:
   ${BASE_IMAGE}
-  ${ROS2_HUMBLE_IMAGE}
+  ${ROS2_JAZZY_IMAGE}
   ${DRONE_IMAGE}
   ${SIMULATION_IMAGE}
   ${GROUND_IMAGE}
@@ -269,7 +269,7 @@ build_image() {
 }
 
 # main: 첫 인자로 도움말·잘못된 옵션을 구분하고 도구·파일 검사, 소스 준비, 이미지 빌드를 순서대로 수행합니다.
-# 공통 base_amd64와 ros2_humble을 먼저 만든 뒤 이를 바탕으로 drone, simulation, ground를 빌드합니다.
+# 공통 base_amd64와 ros2_jazzy을 먼저 만든 뒤 이를 바탕으로 drone, simulation, ground를 빌드합니다.
 main() {
     # 기본 동작은 전체 빌드이며 첫 인자가 도움말 옵션이면 준비 작업 없이 사용법만 출력합니다.
     case "${1:-}" in
@@ -291,17 +291,17 @@ main() {
     require_dockerfile "${SIMULATION_DOCKERFILE}"
     require_dockerfile "${GROUND_DOCKERFILE}"
     prepare_git_sources
-    # 공통 이미지를 먼저 만들어 각 서비스의 FROM과 ROS2_HUMBLE_IMAGE 빌드 인자에서 재사용합니다.
+    # 공통 이미지를 먼저 만들어 각 서비스의 FROM과 ROS2_JAZZY_IMAGE 빌드 인자에서 재사용합니다.
     build_image "base_amd64" "${BASE_IMAGE}" "${DRONE_DOCKERFILE}" "base_amd64"
-    build_image "ros2_humble" "${ROS2_HUMBLE_IMAGE}" "${DRONE_DOCKERFILE}" "ros2_humble"
+    build_image "ros2_jazzy" "${ROS2_JAZZY_IMAGE}" "${DRONE_DOCKERFILE}" "ros2_jazzy"
     build_image "drone" "${DRONE_IMAGE}" "${DRONE_DOCKERFILE}" "drone" \
-        --build-arg "ROS2_HUMBLE_IMAGE=${ROS2_HUMBLE_IMAGE}"
+        --build-arg "ROS2_JAZZY_IMAGE=${ROS2_JAZZY_IMAGE}"
     build_image "simulation" "${SIMULATION_IMAGE}" \
         "${SIMULATION_DOCKERFILE}" "" \
-        --build-arg "ROS2_HUMBLE_IMAGE=${ROS2_HUMBLE_IMAGE}"
+        --build-arg "ROS2_JAZZY_IMAGE=${ROS2_JAZZY_IMAGE}"
     build_image "ground" "${GROUND_IMAGE}" \
         "${GROUND_DOCKERFILE}" "" \
-        --build-arg "ROS2_HUMBLE_IMAGE=${ROS2_HUMBLE_IMAGE}"
+        --build-arg "ROS2_JAZZY_IMAGE=${ROS2_JAZZY_IMAGE}"
     echo "All DroneSimEnv images are ready."
 }
 

@@ -1,13 +1,13 @@
-# QGroundControl 5.0.8과 ground ROS 2 workspace를 설치하고 tmuxinator로 QGC·shell 창을 여는 Dockerfile입니다.
+# QGroundControl 5.1.5과 ground ROS 2 workspace를 설치하고 tmuxinator로 QGC·shell 창을 여는 Dockerfile입니다.
 # QGC는 일반 사용자로 실행하며, 기본 INI 초기화·시작 명령·GUI 환경 검사는 ground.yml.erb에서 관리합니다.
-# ROS2_HUMBLE_IMAGE: sim_build.sh가 먼저 만든 공통 ROS 2 이미지의 태그를 받아 FROM에서 사용합니다.
-ARG ROS2_HUMBLE_IMAGE=dronesimenv/ros2_humble:cuda13.3.0-humble
+# ROS2_JAZZY_IMAGE: sim_build.sh가 먼저 만든 공통 ROS 2 이미지의 태그를 받아 FROM에서 사용합니다.
+ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
 
 ########################################################################
 # ground 이미지 기반
 ########################################################################
 # 공통 ROS 2 이미지를 기반으로 QGroundControl 실행 환경과 ground workspace를 추가합니다.
-FROM ${ROS2_HUMBLE_IMAGE}
+FROM ${ROS2_JAZZY_IMAGE}
 
 # ROS setup.bash를 source할 수 있도록 이후 RUN 명령의 셸을 Bash로 지정합니다.
 SHELL ["/bin/bash", "-c"]
@@ -22,10 +22,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-gl \
     gstreamer1.0-libav \
     gstreamer1.0-plugins-bad \
-    libfuse2 \
-    libpipewire-0.3-0 \
+    libfuse2t64 \
+    libpipewire-0.3-0t64 \
     libpulse-mainloop-glib0 \
-    libqt5gui5 \
     libspeechd2 \
     libx11-xcb1 \
     libxcb-cursor0 \
@@ -48,19 +47,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # RubyGems로 tmuxinator를 설치해 ground.yml.erb의 세션·창 설정을 tmux 명령으로 실행할 수 있게 합니다.
-RUN gem install tmuxinator --no-document
+RUN gem install tmuxinator --version 3.4.2 --no-document
 
 # qgcuser의 홈과 Bash 로그인 셸을 만들고 dialout 그룹에 추가해 QGC를 root 권한 없이 실행하도록 준비합니다.
 WORKDIR /
 RUN useradd -m -s /bin/bash qgcuser \
     && usermod -aG dialout qgcuser
 
-# Ubuntu 22.04에서 사용할 QGC 5.0.8 AppImage를 내려받고 공식 릴리스의 SHA-256과 비교합니다.
+# QGC 5.1.5 x86_64 AppImage를 내려받고 공식 릴리스의 SHA-256과 비교합니다.
 # AppImage를 추출하고 일반 사용자의 읽기·디렉터리 접근·기존 실행 파일 실행을 허용한 뒤 qgc 명령을 연결합니다.
 RUN wget -q \
-        https://github.com/mavlink/qgroundcontrol/releases/download/v5.0.8/QGroundControl-x86_64.AppImage \
+        https://github.com/mavlink/qgroundcontrol/releases/download/v5.1.5/QGroundControl-x86_64.AppImage \
         -O QGroundControl-x86_64.AppImage \
-    && echo "06969c67ef58ea063def0a8271447a1cc385438c4a7df36813315b4475146737  QGroundControl-x86_64.AppImage" \
+    && echo "9a47e4cf269d9e4f897f582f6b19aa7ebf1e9e67c9d68a532a45b541354bc344  QGroundControl-x86_64.AppImage" \
         | sha256sum --check \
     && chmod +x QGroundControl-x86_64.AppImage \
     && ./QGroundControl-x86_64.AppImage --appimage-extract >/dev/null \
@@ -78,7 +77,7 @@ ENV QT_X11_NO_MITSHM=1
 # --symlink-install을 사용하고 .bashrc에 환경 로드를 추가해 새 root Bash 셸에서 설치 패키지를 찾게 합니다.
 WORKDIR /DroneSimEnv/ground_ws
 COPY ground/ground_ws/src /DroneSimEnv/ground_ws/src
-RUN source /opt/ros/humble/setup.bash \
+RUN source /opt/ros/jazzy/setup.bash \
     && apt-get update \
     && rosdep install --from-paths src --ignore-src -r -y \
     && colcon build --symlink-install \

@@ -1,8 +1,9 @@
 # ROS-Gazebo bridge
 
-The Simulation image installs `ros-humble-ros-gzharmonic` after PX4's setup
-script registers the OSRF repository and installs Gazebo Harmonic. The Drone
-image contains the Micro XRCE-DDS Agent, PX4 message definitions and RViz2.
+The Simulation image installs `ros-jazzy-ros-gz` from the ROS 2 repository.
+This package supplies both the ROS-Gazebo bridge and the Gazebo Harmonic vendor
+libraries used to build PX4 SITL. The Drone image uses Micro XRCE-DDS Agent
+v2.4.3 with Jazzy's Fast DDS libraries and the PX4 1.16 message definitions.
 
 There are two separate data paths:
 
@@ -58,6 +59,7 @@ Check topics from the Drone container:
 
 ```bash
 docker exec drone bash -ic 'ros2 topic list'
+docker exec drone bash -ic 'ros2 topic echo /fmu/out/vehicle_local_position px4_msgs/msg/VehicleLocalPosition --once --field timestamp --qos-reliability best_effort'
 docker exec drone bash -ic 'ros2 topic echo /clock rosgraph_msgs/msg/Clock --once'
 docker exec drone bash -ic 'ros2 topic echo /camera/depth/points sensor_msgs/msg/PointCloud2 --once --field header --qos-reliability best_effort'
 ```
@@ -67,5 +69,5 @@ confirms Gazebo is actually producing the sensor data. Point cloud viewing in
 RViz also needs a matching Fixed Frame or suitable TF transforms; see
 [RViz2](rviz.md). No synthetic robot transforms are published by this setup.
 
-After moving the package installation, rebuild both Drone and Simulation with
-`./tools/sim_build.sh`, then run `./tools/sim_run.sh`.
+After upgrading to Jazzy, rebuild with `./tools/sim_build.sh`, then start the
+new images with `./tools/sim_run.sh`.

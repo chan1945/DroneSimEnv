@@ -1,13 +1,13 @@
 # 공통 ROS 2 이미지에 PX4 SITL·Gazebo·ROS-Gazebo 브리지와 simulation workspace를 설치·빌드하는 Dockerfile입니다.
 # simulation.yml이 모델·월드 선택과 tmux 세션 구성을 관리하고 빌드된 PX4 실행 파일을 호출합니다.
-# ROS2_HUMBLE_IMAGE: sim_build.sh가 먼저 빌드한 공통 ROS 2 이미지의 태그를 받아 FROM에서 사용합니다.
-ARG ROS2_HUMBLE_IMAGE=dronesimenv/ros2_humble:cuda13.3.0-humble
+# ROS2_JAZZY_IMAGE: sim_build.sh가 먼저 빌드한 공통 ROS 2 이미지의 태그를 받아 FROM에서 사용합니다.
+ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
 
 ########################################################################
 # simulation 이미지 기반
 ########################################################################
 # 전달받은 공통 ROS 2 이미지에서 시작해 이 서비스에 필요한 PX4·Gazebo와 workspace를 추가합니다.
-FROM ${ROS2_HUMBLE_IMAGE}
+FROM ${ROS2_JAZZY_IMAGE}
 
 # 이후 RUN에서 source로 ROS 환경을 로드할 수 있도록 실행 셸을 Bash로 지정합니다.
 SHELL ["/bin/bash", "-c"]
@@ -19,26 +19,45 @@ SHELL ["/bin/bash", "-c"]
 WORKDIR /DroneSimEnv
 COPY tools/_git_clones/PX4-Autopilot /DroneSimEnv/PX4-Autopilot
 
-# PX4 제공 설치 스크립트로 개발 도구와 Gazebo 시뮬레이션 의존성을 설치합니다.
+# PX4 제공 스크립트로 공통 개발 도구를 설치합니다.
+# PX4의 pip 의존성은 전용 가상환경에 설치해 Ubuntu와 ROS의 Python 패키지를 보존합니다.
 WORKDIR /DroneSimEnv/PX4-Autopilot
-RUN bash ./Tools/setup/ubuntu.sh
-# PATH: 기존 검색 경로 앞에 /root/.local/bin을 붙여 root 사용자용으로 설치된 PX4 보조 명령을 찾습니다.
-ENV PATH="/root/.local/bin:${PATH}"
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-venv \
+    && python3 -m venv /opt/px4-venv \
+    && source /opt/px4-venv/bin/activate \
+    && bash ./Tools/setup/ubuntu.sh --no-nuttx --no-sim-tools \
+    && rm -rf /var/lib/apt/lists/*
 
 # QT_X11_NO_MITSHM: Qt의 X11 공유 메모리 사용을 꺼 호스트 화면을 공유할 때의 표시 충돌을 줄입니다.
 ENV QT_X11_NO_MITSHM=1
 
-# 이미지 빌드 중 px4_sitl 타깃을 컴파일해 실행 시 다시 빌드하지 않고 사용할 바이너리를 준비합니다.
-RUN make px4_sitl
-
 ########################################################################
-# Gazebo ROS 2 브리지
+# Gazebo Harmonic과 ROS 2 브리지
 ########################################################################
-# PX4 설치 스크립트가 등록한 OSRF 저장소에서 Humble·Harmonic용 ROS-Gazebo 패키지를 설치합니다.
-# Gazebo와 같은 컨테이너에서 센서·시계 토픽을 ROS 2 메시지로 변환합니다.
+# PX4의 Gazebo 플러그인과 ROS 브리지가 같은 Harmonic 라이브러리를 사용하도록 Jazzy 패키지에서 설치합니다.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ros-humble-ros-gzharmonic \
+    bc \
+    cppzmq-dev \
+    gstreamer1.0-libav \
+    gstreamer1.0-plugins-bad \
+    gstreamer1.0-plugins-base \
+    gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-ugly \
+    libeigen3-dev \
+    libgstreamer-plugins-base1.0-dev \
+    libopencv-dev \
+    libunwind-dev \
+    protobuf-compiler \
+    ros-jazzy-ros-gz \
     && rm -rf /var/lib/apt/lists/*
+
+# Gazebo CMake 경로는 Jazzy에서 로드하고 PX4 코드 생성기는 전용 Python 가상환경에서 실행합니다.
+RUN source /opt/ros/jazzy/setup.bash \
+    && source /opt/px4-venv/bin/activate \
+    && gz sim --versions \
+    && make px4_sitl \
+    && test -f build/px4_sitl_default/src/modules/simulation/gz_bridge/libmodules__simulation__gz_bridge.a
 
 ########################################################################
 # simulation ROS 2 workspace
@@ -47,7 +66,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # --symlink-install을 사용하고 workspace 환경 로드를 .bashrc에 추가해 새 root Bash 셸에서 패키지를 찾게 합니다.
 WORKDIR /DroneSimEnv/simulation_ws
 COPY simulation/simulation_ws/src /DroneSimEnv/simulation_ws/src
-RUN source /opt/ros/humble/setup.bash \
+RUN source /opt/ros/jazzy/setup.bash \
     && apt-get update \
     && rosdep install --from-paths src --ignore-src -r -y \
     && colcon build --symlink-install \

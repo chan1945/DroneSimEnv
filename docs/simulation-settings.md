@@ -5,6 +5,10 @@ PX4 model, Gazebo world and PX4 startup command. It also starts the ROS-Gazebo
 bridge in window `2` (`bridge`). See [ROS-Gazebo bridge](ros-gz-bridge.md) for
 topic mappings and cross-container ROS communication.
 
+PX4 v1.16.2 is built against Gazebo Harmonic from the ROS 2 Jazzy vendor
+packages. Rebuild the updated image with `./tools/sim_build.sh` before running
+`./tools/sim_run.sh`.
+
 Change the exports in `pre_window` to select a model and world:
 
 ```yaml
@@ -26,9 +30,8 @@ camera. World names refer to
 
 `sim_run.sh` mounts the repository YAML read-only at
 `/DroneSimEnv/simulation.yml`. Stop and rerun `sim_run.sh` after editing the
-YAML; model, world and window changes do not require an image rebuild. Run
-`./tools/sim_build.sh` once after adopting this startup configuration to install
-tmuxinator in the simulation image. Running the image without the bind mount
+YAML; model, world and window changes do not require an image rebuild.
+Running the image without the bind mount
 uses the default YAML copied into the image at build time.
 
 The YAML registers missing group names before creating the `simulation`

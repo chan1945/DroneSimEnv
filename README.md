@@ -2,11 +2,13 @@
 
 ## Prerequisites (must be installed before running)
 - Docker
+- An x86_64 host — the Ground image uses the official x86_64 QGroundControl AppImage
 - NVIDIA Container Toolkit — required to use the GPU inside Docker containers
   https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/
 - xterm — opens a terminal window on the Ubuntu GNOME or WSL2 host
 - Git — downloads the cached external source code before Docker builds images
-- Network access — needed when the external source cache is first created
+- Network access — needed to download the CUDA base image, package dependencies,
+  QGroundControl and any missing external Git sources
 
 Install xterm before running the project:
 
@@ -26,14 +28,21 @@ git clone https://github.com/chan1945/DroneSimEnv.git
 ```
 ### Build images and run containers
 
-Ubuntu and WSL2 use the same commands. `sim_run.sh` detects WSL2 by itself and
-uses its graphics settings automatically.
+Run these commands from a graphical Ubuntu session. The containers use
+Ubuntu 24.04 and ROS 2 Jazzy. `sim_run.sh` also detects WSL2 and applies its
+WSLg settings automatically.
 
 ```bash
 cd DroneSimEnv
 ./tools/sim_build.sh
 ./tools/sim_run.sh
 ```
+
+If you are upgrading an older checkout, run `./tools/sim_build.sh` before
+`./tools/sim_run.sh`. The run script now looks for the `cuda13.5.0` service
+tags. Repeat these commands after changing a Dockerfile or a workspace's build
+dependencies. Docker reuses unchanged layers and the script reuses the Git
+source cache.
 
 `simulation/simulation.yml` selects the PX4 model and Gazebo world. The default
 configuration uses the built-in `x500_depth` model and `walls` world. Edit this YAML
@@ -149,6 +158,9 @@ See [QGroundControl settings](docs/qgc-settings.md) for default INI configuratio
 and how settings are reset between runs.
 
 ## Included Software
+
+All services share Ubuntu 24.04, CUDA 13.5.0 and ROS 2 Jazzy.
+
 ```
 simulation
 ├─PX4 v1.16.2
@@ -156,10 +168,9 @@ simulation
 ├─ROS-Gazebo bridge
 
 ground
-├─QGroundControl
+├─QGroundControl v5.1.5 (official x86_64 AppImage)
 
 drone
-├─ROS2 Humble
 ├─px4_msgs release/1.16
 ├─Micro XRCE DDS Agent v2.4.3
 ├─RViz2
@@ -167,21 +178,22 @@ drone
 
 ## Image architecture
 
-All images use CUDA 13.3.0. `sim_build.sh` builds them in this order:
+`sim_build.sh` builds the images in this order.
 
 ```text
-nvcr.io/nvidia/cuda:13.3.0-cudnn-runtime-ubuntu22.04
-└─ dronesimenv/base_amd64:cuda13.3.0
-   └─ dronesimenv/ros2_humble:cuda13.3.0-humble
-      ├─ dronesimenv/drone:cuda13.3.0
-      ├─ dronesimenv/simulation:cuda13.3.0
-      └─ dronesimenv/ground:cuda13.3.0
+nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
+└─ dronesimenv/base_amd64:cuda13.5.0
+   └─ dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
+      ├─ dronesimenv/drone:cuda13.5.0
+      ├─ dronesimenv/simulation:cuda13.5.0
+      └─ dronesimenv/ground:cuda13.5.0
 ```
-
-Run `./tools/sim_build.sh` again after changing a Dockerfile. Docker reuses
-unchanged layers, so later builds are faster.
 
 ## CUDA requirement
 
-The host NVIDIA driver and NVIDIA Container Toolkit must support CUDA 13.3.0.
-Check this requirement before building or running DroneSimEnv.
+The host NVIDIA driver and NVIDIA Container Toolkit must support the CUDA 13.5.0
+image. After building the images, verify GPU access with the following command.
+
+```bash
+docker run --rm --gpus all dronesimenv/base_amd64:cuda13.5.0 nvidia-smi
+```

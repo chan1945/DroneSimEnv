@@ -1,4 +1,4 @@
-# Simulation의 Gazebo 토픽을 ROS 2 토픽으로 변환하는 Humble·Harmonic용 브리지 설정입니다.
+# Simulation의 Gazebo 토픽을 ROS 2 토픽으로 변환하는 Jazzy·Harmonic용 브리지 설정입니다.
 # gz_x500_depth의 실제 토픽을 기준으로 하며 모든 연결은 Gazebo에서 ROS로만 데이터를 전달합니다.
 
 # 시뮬레이션 시계는 항상 변환해 Drone의 RViz와 ROS 노드가 같은 시각을 사용하게 합니다.

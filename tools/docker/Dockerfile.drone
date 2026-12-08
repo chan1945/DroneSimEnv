@@ -1,10 +1,10 @@
 # 공통 CUDA·ROS 2 이미지와 DDS Agent·PX4 메시지·RViz2를 포함한 drone 이미지를 단계별로 빌드하는 Dockerfile입니다.
 # 최종 drone 이미지는 drone.yml을 읽어 Agent 로그·작업용 셸로 나눈 tmux 세션을 자동으로 시작합니다.
-# sim_build.sh가 base_amd64, ros2_humble, drone 타깃을 각각 빌드하고 공통 ROS 이미지를 서비스에 전달합니다.
-# CUDA_IMAGE: base_amd64의 FROM에 사용할 NVIDIA CUDA·cuDNN·Ubuntu 기본 이미지를 빌드 인자로 선택합니다.
-ARG CUDA_IMAGE=nvcr.io/nvidia/cuda:13.3.0-cudnn-runtime-ubuntu22.04
-# ROS2_HUMBLE_IMAGE: DDS Agent 스테이지의 FROM에 사용할 공통 ROS 2 이미지이며 sim_build.sh가 태그를 전달합니다.
-ARG ROS2_HUMBLE_IMAGE=dronesimenv/ros2_humble:cuda13.3.0-humble
+# sim_build.sh가 base_amd64, ros2_jazzy, drone 타깃을 각각 빌드하고 공통 ROS 이미지를 서비스에 전달합니다.
+# CUDA_IMAGE: base_amd64의 FROM에 사용할 Ubuntu 24.04 기반 CUDA 개발 이미지를 선택합니다.
+ARG CUDA_IMAGE=nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
+# ROS2_JAZZY_IMAGE: DDS Agent 스테이지의 FROM에 사용할 공통 ROS 2 이미지이며 sim_build.sh가 태그를 전달합니다.
+ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
 
 
 ########################################################################
@@ -21,6 +21,7 @@ SHELL ["/bin/bash", "-c"]
 # 공통 명령행 도구를 한 레이어에 설치하고 apt 목록을 제거해 서비스 이미지들이 설치 결과를 공유하게 합니다.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    ca-certificates \
     cmake \
     curl \
     git \
@@ -37,10 +38,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 
 ########################################################################
-# ROS 2 Humble
+# ROS 2 Jazzy
 ########################################################################
-# ros2_humble 스테이지는 공통 도구 이미지에 ROS 2 Humble을 설치해 세 서비스의 기반 이미지를 만듭니다.
-FROM base_amd64 AS ros2_humble
+# ros2_jazzy 스테이지는 공통 도구 이미지에 ROS 2 Jazzy을 설치해 세 서비스의 기반 이미지를 만듭니다.
+FROM base_amd64 AS ros2_jazzy
 
 # en_US.UTF-8 로케일을 생성하고 시스템 기본 로케일을 설정해 ROS 도구와 터미널의 문자 처리를 맞춥니다.
 RUN locale-gen en_US.UTF-8 \
@@ -50,42 +51,55 @@ ENV LANG=en_US.UTF-8
 # LC_ALL: 다른 로케일 항목보다 우선하여 모든 범주에 en_US.UTF-8을 적용합니다.
 ENV LC_ALL=en_US.UTF-8
 
-# 공식 ROS 서명 키·apt 저장소를 등록하고 ROS 2와 빌드 도구를 설치한 뒤 rosdep 데이터베이스를 초기화합니다.
-# UBUNTU_CODENAME: /etc/os-release를 source해 얻은 배포판 코드명을 apt 저장소 경로에 넣습니다.
+# 공식 Noble용 ros2-apt-source 패키지가 apt 저장소와 서명 키를 등록하고 이후 키 갱신도 관리합니다.
 # 새 root Bash 셸에서 ROS 환경을 사용할 수 있도록 setup.bash 로드를 .bashrc에 추가합니다.
-RUN curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
-        -o /usr/share/keyrings/ros-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" \
-        > /etc/apt/sources.list.d/ros2.list \
+RUN add-apt-repository --yes --no-update universe \
+    && curl -fsSL \
+        https://github.com/ros-infrastructure/ros-apt-source/releases/download/1.3.0/ros2-apt-source_1.3.0.noble_all.deb \
+        -o /tmp/ros2-apt-source.deb \
+    && echo "f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296  /tmp/ros2-apt-source.deb" \
+        | sha256sum --check \
+    && dpkg -i /tmp/ros2-apt-source.deb \
+    && rm /tmp/ros2-apt-source.deb \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         ros-dev-tools \
-        ros-humble-ament-cmake-clang-format \
-        ros-humble-bondcpp \
-        ros-humble-desktop \
-        ros-humble-vision-msgs \
+        ros-jazzy-ament-cmake-clang-format \
+        ros-jazzy-bondcpp \
+        ros-jazzy-desktop \
+        ros-jazzy-vision-msgs \
     && rm -rf /var/lib/apt/lists/* \
     && rosdep init \
     && rosdep update \
-    && echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc
+    && echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc
 
 
 ########################################################################
 # DDS Agent
 ########################################################################
 # ros2-dds 스테이지는 sim_build.sh가 먼저 만든 공통 ROS 2 이미지에서 DDS Agent를 빌드합니다.
-FROM ${ROS2_HUMBLE_IMAGE} AS ros2-dds
+FROM ${ROS2_JAZZY_IMAGE} AS ros2-dds
 
 # 외부 공통 이미지에서 시작하므로 이 스테이지에도 RUN 명령의 Bash 실행 방식을 지정합니다.
 SHELL ["/bin/bash", "-c"]
 
-# 캐시된 DDS Agent 소스를 CMake로 병렬 빌드·설치하고 ldconfig로 공유 라이브러리 검색 정보를 갱신합니다.
+# DDS Agent는 Jazzy의 Fast DDS·Fast CDR 패키지와 링크합니다.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-fastcdr \
+    ros-jazzy-fastrtps \
+    && rm -rf /var/lib/apt/lists/*
+
+# Agent의 superbuild가 호환되는 spdlog 버전을 빌드합니다. PX4 SITL의 UDP 연결에는 P2P 검색이 필요하지 않습니다.
 # 설치 후 복사한 소스·빌드 작업 디렉터리를 지워 다음 스테이지의 파일시스템에는 설치 결과만 남깁니다.
 WORKDIR /DroneSimEnv
 COPY tools/_git_clones/Micro-XRCE-DDS-Agent /DroneSimEnv/Micro-XRCE-DDS-Agent
-RUN cmake \
+RUN source /opt/ros/jazzy/setup.bash \
+    && cmake \
         -S /DroneSimEnv/Micro-XRCE-DDS-Agent \
         -B /DroneSimEnv/Micro-XRCE-DDS-Agent/build \
+        -DUAGENT_USE_SYSTEM_FASTCDR=ON \
+        -DUAGENT_USE_SYSTEM_FASTDDS=ON \
+        -DUAGENT_P2P_PROFILE=OFF \
     && cmake --build /DroneSimEnv/Micro-XRCE-DDS-Agent/build --parallel "$(nproc)" \
     && cmake --install /DroneSimEnv/Micro-XRCE-DDS-Agent/build \
     && ldconfig \
@@ -102,13 +116,13 @@ FROM ros2-dds AS drone
 # 호스트의 drone src만 복사하고 이 서비스의 workspace 루트를 작업 경로로 사용합니다.
 WORKDIR /DroneSimEnv/drone_ws
 COPY drone/drone_ws/src /DroneSimEnv/drone_ws/src
-# 외부 캐시의 px4_msgs를 workspace의 src에 추가해 사용자 패키지와 함께 빌드합니다.
-COPY tools/_git_clones/px4_msgs /DroneSimEnv/drone_ws/src/px4_msgs
+# 외부 캐시의 px4_msgs는 호스트의 src bind mount가 가리지 않는 위치에서 함께 빌드합니다.
+COPY tools/_git_clones/px4_msgs /DroneSimEnv/drone_ws/px4_msgs
 # ROS 환경을 로드한 뒤 rosdep으로 의존성을 설치하고 colcon의 심볼릭 링크 설치 방식으로 빌드합니다.
 # workspace 환경 로드를 root의 .bashrc에 추가해 새 대화형 Bash 셸에서 설치 패키지를 찾을 수 있게 합니다.
-RUN source /opt/ros/humble/setup.bash \
+RUN source /opt/ros/jazzy/setup.bash \
     && apt-get update \
-    && rosdep install --from-paths src --ignore-src -r -y \
+    && rosdep install --from-paths src px4_msgs --ignore-src -r -y \
     && colcon build --symlink-install \
     && rm -rf /var/lib/apt/lists/* \
     && echo "source /DroneSimEnv/drone_ws/install/setup.bash" >> /root/.bashrc
