@@ -1,0 +1,24 @@
+# ground 이미지 빌드와 호스트 작업 공간 및 tmux 접속 설정을 정의합니다.
+services:
+  ground:
+    extends:
+      file: ../tools/docker/runtime.yaml
+      # DRONESIMENV_RUNTIME은 실행 호스트에 맞는 공통 설정을 선택합니다.
+      service: ${DRONESIMENV_RUNTIME:-linux}
+    image: dronesimenv/ground:cuda13.5.0
+    container_name: ground
+    build:
+      context: ..
+      dockerfile: tools/docker/Dockerfile.ground
+    labels:
+      dronesimenv.terminal: "true"
+      dronesimenv.title: "Ground (QGC)"
+      dronesimenv.workdir: /DroneSimEnv/ground_ws
+    volumes:
+      - ./ground_ws/src:/DroneSimEnv/ground_ws/src
+      - type: bind
+        source: ./QGroundControl.ini
+        target: /opt/dronesimenv/defaults/QGroundControl.ini
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# 외부 Git 소스를 준비하고 공통 CUDA·ROS 2 이미지와 drone·simulation·ground 이미지를 빌드하는 스크립트입니다.
+# 외부 Git 소스를 준비하고 공통 이미지와 루트 Compose에 등록된 모든 서비스 이미지를 빌드합니다.
 # 기존 소스 캐시의 원격 주소·변경 여부를 검사하고 지정된 Git 참조로 맞춘 뒤 의존 순서대로 Docker를 호출합니다.
 # 명령 실패, 미정의 변수 사용, 파이프라인 실패를 감지하면 이후 빌드를 중단합니다.
 set -euo pipefail
@@ -9,29 +9,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # PROJECT_ROOT: SCRIPT_DIR의 상위 절대 경로로, Docker 빌드 컨텍스트와 저장소 내 경로의 기준입니다.
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-# DOCKERFILE_DIR: SCRIPT_DIR에 docker를 붙여 각 이미지의 Dockerfile 검색 경로를 구성합니다.
-DOCKERFILE_DIR="${SCRIPT_DIR}/docker"
 # GIT_CLONE_DIR: tools/_git_clones에 외부 저장소를 캐시해 서비스 workspace와 분리하고 다음 빌드에서 재사용합니다.
 GIT_CLONE_DIR="${SCRIPT_DIR}/_git_clones"
-
-# CUDA_VERSION: 공통·서비스 이미지 태그에 동일하게 넣을 CUDA 버전이며 sim_run.sh의 값과 맞춰야 합니다.
-CUDA_VERSION="13.5.0"
-# BASE_IMAGE: CUDA_VERSION을 태그로 사용하는 공통 도구 이미지 이름이며 base_amd64 타깃을 빌드해 생성합니다.
-BASE_IMAGE="dronesimenv/base_amd64:cuda${CUDA_VERSION}"
-# ROS2_JAZZY_IMAGE: CUDA·Jazzy 버전을 태그에 넣은 공통 ROS 2 이미지이며 서비스 빌드 인자로도 전달합니다.
-ROS2_JAZZY_IMAGE="dronesimenv/ros2_jazzy:cuda${CUDA_VERSION}-jazzy"
-# SIMULATION_IMAGE: 공통 ROS 2 이미지에 PX4·Gazebo·ROS-Gazebo 브리지를 추가한 서비스 이미지 태그입니다.
-SIMULATION_IMAGE="dronesimenv/simulation:cuda${CUDA_VERSION}"
-# DRONE_IMAGE: 공통 ROS 2 이미지에 DDS Agent·PX4 메시지·사용자 workspace를 추가한 서비스 이미지 태그입니다.
-DRONE_IMAGE="dronesimenv/drone:cuda${CUDA_VERSION}"
-# GROUND_IMAGE: 공통 ROS 2 이미지에 QGroundControl·workspace를 추가한 결과를 저장할 이미지 태그입니다.
-GROUND_IMAGE="dronesimenv/ground:cuda${CUDA_VERSION}"
-# DRONE_DOCKERFILE: 공통 두 타깃과 drone 타깃을 정의한 파일의 절대 경로로, 사전 검사와 빌드에 사용합니다.
-DRONE_DOCKERFILE="${DOCKERFILE_DIR}/Dockerfile.drone"
-# SIMULATION_DOCKERFILE: simulation 이미지 정의의 절대 경로로, 파일 존재 검사 후 docker build에 전달합니다.
-SIMULATION_DOCKERFILE="${DOCKERFILE_DIR}/Dockerfile.simulation"
-# GROUND_DOCKERFILE: ground 이미지 정의의 절대 경로로, 파일 존재 검사 후 docker build에 전달합니다.
-GROUND_DOCKERFILE="${DOCKERFILE_DIR}/Dockerfile.ground"
 
 # REPOS: 외부 소스별 Git URL·요청 참조·캐시 폴더명을 세미콜론으로 연결한 문자열 배열입니다.
 # prepare_git_sources가 각 항목을 세 필드로 나누고 prepare_repo에 전달합니다.
@@ -53,13 +32,7 @@ Usage:
   $0
   $0 --help
 
-Builds these images in dependency order:
-  ${BASE_IMAGE}
-  ${ROS2_JAZZY_IMAGE}
-  ${DRONE_IMAGE}
-  ${SIMULATION_IMAGE}
-  ${GROUND_IMAGE}
-
+Builds shared images and all registered Compose services.
 Before building, this script prepares Git sources in:
   ${GIT_CLONE_DIR}
 EOF
@@ -84,17 +57,6 @@ require_git() {
     # 캐시 검증·복제는 Docker 빌드 전에 호스트에서 수행하므로 컨테이너의 Git으로 대체되지 않습니다.
     command -v git >/dev/null 2>&1 || {
         echo "ERROR: Git is not installed or is not on PATH." >&2
-        exit 1
-    }
-}
-
-# require_dockerfile: $1 경로가 일반 파일인지 검사해 잘못된 Dockerfile 경로로 빌드를 시작하지 않도록 합니다.
-require_dockerfile() {
-    # dockerfile: $1에서 받은 검사 대상 경로를 보관해 파일 존재 검사와 오류 메시지에 사용합니다.
-    local dockerfile="$1"
-
-    [[ -f "${dockerfile}" ]] || {
-        echo "ERROR: Dockerfile was not found: ${dockerfile}" >&2
         exit 1
     }
 }
@@ -236,40 +198,7 @@ prepare_git_sources() {
     done
 }
 
-# build_image: $1 표시명, $2 이미지 태그, $3 Dockerfile, $4 선택적 타깃과 이후 추가 옵션으로 이미지를 빌드합니다.
-# Docker 옵션을 배열로 구성하고 PROJECT_ROOT를 컨텍스트로 전달해 공백이 있는 경로도 보존합니다.
-build_image() {
-    # name: $1의 설명용 이름을 보관해 현재 빌드하는 이미지를 터미널에 표시합니다.
-    local name="$1"
-    # image: $2의 이미지 이름·태그를 docker build --tag에 전달합니다.
-    local image="$2"
-    # dockerfile: $3의 파일 경로를 docker build --file에 전달해 사용할 이미지 정의를 선택합니다.
-    local dockerfile="$3"
-    # target: $4의 멀티 스테이지 타깃 이름이며 빈 값이면 Dockerfile의 최종 스테이지를 빌드합니다.
-    local target="${4:-}"
-    shift 4
-
-    # build_args: 태그·Dockerfile·타깃·추가 옵션을 배열로 모아 각 인자의 경계를 유지합니다.
-    local -a build_args=(
-        --tag "${image}"
-        --file "${dockerfile}"
-    )
-
-    # target이 있을 때만 --target을 추가해 하나의 Dockerfile에서 공통·서비스 이미지를 선택합니다.
-    if [[ -n "${target}" ]]; then
-        build_args+=(--target "${target}")
-    fi
-
-    # 앞의 네 인자를 제거한 뒤 남은 옵션을 추가해 공통 ROS 이미지 같은 빌드 인자를 전달합니다.
-    build_args+=("$@")
-
-    # 저장소 루트를 빌드 컨텍스트로 사용해 Dockerfile의 상대 COPY 경로를 해석합니다.
-    echo "Building ${name} image..."
-    docker build "${build_args[@]}" "${PROJECT_ROOT}"
-}
-
-# main: 첫 인자로 도움말·잘못된 옵션을 구분하고 도구·파일 검사, 소스 준비, 이미지 빌드를 순서대로 수행합니다.
-# 공통 base_amd64와 ros2_jazzy을 먼저 만든 뒤 이를 바탕으로 drone, simulation, ground를 빌드합니다.
+# main: 캐시를 준비하고 공통 이미지가 완성되면 등록된 서비스 전체를 빌드합니다.
 main() {
     # 기본 동작은 전체 빌드이며 첫 인자가 도움말 옵션이면 준비 작업 없이 사용법만 출력합니다.
     case "${1:-}" in
@@ -287,21 +216,11 @@ main() {
 
     require_docker
     require_git
-    require_dockerfile "${DRONE_DOCKERFILE}"
-    require_dockerfile "${SIMULATION_DOCKERFILE}"
-    require_dockerfile "${GROUND_DOCKERFILE}"
+    cd "${PROJECT_ROOT}"
+    docker compose -f compose.yaml config --quiet
     prepare_git_sources
-    # 공통 이미지를 먼저 만들어 각 서비스의 FROM과 ROS2_JAZZY_IMAGE 빌드 인자에서 재사용합니다.
-    build_image "base_amd64" "${BASE_IMAGE}" "${DRONE_DOCKERFILE}" "base_amd64"
-    build_image "ros2_jazzy" "${ROS2_JAZZY_IMAGE}" "${DRONE_DOCKERFILE}" "ros2_jazzy"
-    build_image "drone" "${DRONE_IMAGE}" "${DRONE_DOCKERFILE}" "drone" \
-        --build-arg "ROS2_JAZZY_IMAGE=${ROS2_JAZZY_IMAGE}"
-    build_image "simulation" "${SIMULATION_IMAGE}" \
-        "${SIMULATION_DOCKERFILE}" "" \
-        --build-arg "ROS2_JAZZY_IMAGE=${ROS2_JAZZY_IMAGE}"
-    build_image "ground" "${GROUND_IMAGE}" \
-        "${GROUND_DOCKERFILE}" "" \
-        --build-arg "ROS2_JAZZY_IMAGE=${ROS2_JAZZY_IMAGE}"
+    docker compose -f tools/docker/compose.yaml build
+    docker compose -f compose.yaml build
     echo "All DroneSimEnv images are ready."
 }
 

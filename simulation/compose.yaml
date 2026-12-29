@@ -1,0 +1,31 @@
+# simulation 이미지 빌드와 호스트 작업 공간 및 tmux 접속 설정을 정의합니다.
+services:
+  simulation:
+    extends:
+      file: ../tools/docker/runtime.yaml
+      # DRONESIMENV_RUNTIME은 실행 호스트에 맞는 공통 설정을 선택합니다.
+      service: ${DRONESIMENV_RUNTIME:-linux}
+    image: dronesimenv/simulation:cuda13.5.0
+    container_name: simulation
+    build:
+      context: ..
+      dockerfile: tools/docker/Dockerfile.simulation
+    labels:
+      dronesimenv.terminal: "true"
+      dronesimenv.title: "Simulation (PX4)"
+      dronesimenv.workdir: /DroneSimEnv/PX4-Autopilot/build/px4_sitl_default/rootfs
+    shm_size: 2g
+    volumes:
+      - ./simulation_ws/src:/DroneSimEnv/simulation_ws/src
+      - type: bind
+        source: ./simulation.yml
+        target: /DroneSimEnv/simulation.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./ros_gz_bridge.yaml
+        target: /DroneSimEnv/ros_gz_bridge.yaml
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,6 @@
+# 프로젝트에 등록한 서비스별 Compose 모델을 각 디렉터리 기준으로 읽습니다.
+name: dronesimenv
+include:
+  - ./simulation/compose.yaml
+  - ./ground/compose.yaml
+  - ./drone/compose.yaml

@@ -1,9 +1,9 @@
 # 공통 CUDA·ROS 2 이미지와 DDS Agent·PX4 메시지·RViz2를 포함한 drone 이미지를 단계별로 빌드하는 Dockerfile입니다.
 # 최종 drone 이미지는 drone.yml을 읽어 Agent 로그·작업용 셸로 나눈 tmux 세션을 자동으로 시작합니다.
-# sim_build.sh가 base_amd64, ros2_jazzy, drone 타깃을 각각 빌드하고 공통 ROS 이미지를 서비스에 전달합니다.
+# tools/docker/compose.yaml에서 공통 타깃을 빌드한 뒤 drone/compose.yaml에서 최종 이미지를 만듭니다.
 # CUDA_IMAGE: base_amd64의 FROM에 사용할 Ubuntu 24.04 기반 CUDA 개발 이미지를 선택합니다.
 ARG CUDA_IMAGE=nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
-# ROS2_JAZZY_IMAGE: DDS Agent 스테이지의 FROM에 사용할 공통 ROS 2 이미지이며 sim_build.sh가 태그를 전달합니다.
+# ROS2_JAZZY_IMAGE: DDS Agent 스테이지의 FROM에서 사용할 공통 ROS 2 이미지의 기본 태그입니다.
 ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
 
 
