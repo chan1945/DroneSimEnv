@@ -32,6 +32,8 @@ services:
       PULSE_SERVER: "${PULSE_SERVER:-unix:/mnt/wslg/PulseServer}"
       # WSL 라이브러리와 NVIDIA 어댑터를 사용해 하드웨어 렌더링을 활성화합니다.
       LD_LIBRARY_PATH: /usr/lib/wsl/lib
+      # Mesa가 WSLg를 통해 GPU로 렌더링하도록 D3D12 드라이버를 선택합니다.
+      GALLIUM_DRIVER: d3d12
       MESA_D3D12_DEFAULT_ADAPTER_NAME: NVIDIA
       LIBGL_ALWAYS_SOFTWARE: "0"
       __GLX_VENDOR_LIBRARY_NAME: nvidia
