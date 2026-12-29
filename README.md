@@ -28,7 +28,7 @@ git clone https://github.com/chan1945/DroneSimEnv.git
 ```
 ### Build images and run containers
 
-Run these commands from a graphical Ubuntu session. The containers use
+Run these commands from a graphical Ubuntu session. The GUI containers use
 Ubuntu 24.04 and ROS 2 Jazzy. `sim_run.sh` also detects WSL2 and applies its
 WSLg settings automatically.
 
@@ -81,15 +81,20 @@ The simulation container starts tmuxinator from this YAML and runs PX4 SITL
 and Gazebo in its `px4` tmux window. Use `Ctrl+B`, then `0` to switch to the
 simulation shell, and `Ctrl+B`, then `1` to return to PX4.
 
-The Drone terminal uses `drone/drone.yml` to create a tmux window with two
-side-by-side panes. The left pane automatically runs `MicroXRCEAgent udp4 -p 8888`
-and displays its logs. The right pane opens a shell in `/DroneSimEnv/drone_ws`
-and is selected initially. The port matches PX4 SITL's default DDS client port.
+The Drone terminal opens a full-window shell in `/DroneSimEnv/drone_ws`
+in the `main` tmux window. The background `communication` service runs
+`MicroXRCEAgent udp4 -p 8888` for PX4 SITL. It also includes
+`mavlink-routerd`, which stays idle during simulation.
 
-Press `Ctrl+B`, then an arrow key to move between panes. Press `Ctrl+B`, then
-`Z` to zoom the selected pane or restore the split layout. If the Agent exits,
-its pane remains available as a shell so you can inspect its output and restart
-it. Reconnecting to the existing `drone` session does not start another Agent.
+Use another host terminal to view Agent logs or open a shell for inspection.
+
+```bash
+docker compose logs -f communication
+# Press Ctrl+C to stop following the logs.
+docker compose exec communication bash
+ps -ef
+exit
+```
 
 RViz2 opens automatically from the Drone container when a GUI display is
 available. Its output appears in a separate `rviz` tmux window; press `Ctrl+B`,
@@ -185,7 +190,7 @@ and how settings are reset between runs.
 
 ## Included Software
 
-The three simulation services share Ubuntu 24.04, CUDA 13.5.0 and ROS 2 Jazzy.
+All services use Ubuntu 24.04. The three GUI services also use CUDA 13.5.0 and ROS 2 Jazzy.
 
 ```
 simulation
@@ -198,8 +203,11 @@ ground
 
 drone
 ├─px4_msgs release/1.16
-├─Micro XRCE DDS Agent v2.4.3
 ├─RViz2
+
+communication
+├─Micro XRCE DDS Agent v2.4.3
+└─MAVLink Router v4
 ```
 
 ## Image architecture
@@ -207,6 +215,9 @@ drone
 `sim_build.sh` builds the images in this order.
 
 ```text
+ubuntu:24.04
+└─ dronesimenv/communication:ubuntu24.04
+
 nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
 └─ dronesimenv/base_amd64:cuda13.5.0
    └─ dronesimenv/ros2_jazzy:cuda13.5.0-jazzy

@@ -1,0 +1,11 @@
+# PX4와 ROS 2를 연결하는 백그라운드 통신 서비스를 정의합니다.
+services:
+  communication:
+    image: dronesimenv/communication:ubuntu24.04
+    build:
+      context: ..
+      dockerfile: communication/Dockerfile.communication
+    # PX4의 루프백 UDP와 ROS 2의 Fast DDS 공유 메모리를 함께 사용합니다.
+    network_mode: host
+    ipc: host
+    command: ["MicroXRCEAgent", "udp4", "-p", "8888"]

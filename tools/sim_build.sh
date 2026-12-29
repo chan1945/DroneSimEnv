@@ -20,8 +20,10 @@ REPOS=(
 
     # ground: QGC AppImage를 Dockerfile에서 받으므로 여기서 준비할 Git 저장소는 없습니다.
 
-    # drone: PX4 1.16 계열 메시지 정의와 DDS Agent v2.4.3 소스를 준비합니다.
+    # drone: PX4 1.16 계열 메시지 정의를 준비합니다.
     "https://github.com/PX4/px4_msgs.git;release/1.16;px4_msgs"
+
+    # communication: 시뮬레이션용 DDS Agent 버전을 고정합니다.
     "https://github.com/eProsima/Micro-XRCE-DDS-Agent.git;v2.4.3;Micro-XRCE-DDS-Agent"
 )
 

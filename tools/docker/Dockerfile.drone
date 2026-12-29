@@ -1,9 +1,8 @@
-# 공통 CUDA·ROS 2 이미지와 DDS Agent·PX4 메시지·RViz2를 포함한 drone 이미지를 단계별로 빌드하는 Dockerfile입니다.
-# 최종 drone 이미지는 drone.yml을 읽어 Agent 로그·작업용 셸로 나눈 tmux 세션을 자동으로 시작합니다.
+# 공통 CUDA·ROS 2 이미지와 PX4 메시지·RViz2를 포함한 drone 이미지를 빌드합니다.
 # tools/docker/compose.yaml에서 공통 타깃을 빌드한 뒤 drone/compose.yaml에서 최종 이미지를 만듭니다.
 # CUDA_IMAGE: base_amd64의 FROM에 사용할 Ubuntu 24.04 기반 CUDA 개발 이미지를 선택합니다.
 ARG CUDA_IMAGE=nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
-# ROS2_JAZZY_IMAGE: DDS Agent 스테이지의 FROM에서 사용할 공통 ROS 2 이미지의 기본 태그입니다.
+# ROS2_JAZZY_IMAGE: drone 스테이지의 FROM에서 사용할 공통 ROS 2 이미지의 기본 태그입니다.
 ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
 
 
@@ -75,43 +74,12 @@ RUN add-apt-repository --yes --no-update universe \
 
 
 ########################################################################
-# DDS Agent
-########################################################################
-# ros2-dds 스테이지는 sim_build.sh가 먼저 만든 공통 ROS 2 이미지에서 DDS Agent를 빌드합니다.
-FROM ${ROS2_JAZZY_IMAGE} AS ros2-dds
-
-# 외부 공통 이미지에서 시작하므로 이 스테이지에도 RUN 명령의 Bash 실행 방식을 지정합니다.
-SHELL ["/bin/bash", "-c"]
-
-# DDS Agent는 Jazzy의 Fast DDS·Fast CDR 패키지와 링크합니다.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ros-jazzy-fastcdr \
-    ros-jazzy-fastrtps \
-    && rm -rf /var/lib/apt/lists/*
-
-# Agent의 superbuild가 호환되는 spdlog 버전을 빌드합니다. PX4 SITL의 UDP 연결에는 P2P 검색이 필요하지 않습니다.
-# 설치 후 복사한 소스·빌드 작업 디렉터리를 지워 다음 스테이지의 파일시스템에는 설치 결과만 남깁니다.
-WORKDIR /DroneSimEnv
-COPY tools/_git_clones/Micro-XRCE-DDS-Agent /DroneSimEnv/Micro-XRCE-DDS-Agent
-RUN source /opt/ros/jazzy/setup.bash \
-    && cmake \
-        -S /DroneSimEnv/Micro-XRCE-DDS-Agent \
-        -B /DroneSimEnv/Micro-XRCE-DDS-Agent/build \
-        -DUAGENT_USE_SYSTEM_FASTCDR=ON \
-        -DUAGENT_USE_SYSTEM_FASTDDS=ON \
-        -DUAGENT_P2P_PROFILE=OFF \
-    && cmake --build /DroneSimEnv/Micro-XRCE-DDS-Agent/build --parallel "$(nproc)" \
-    && cmake --install /DroneSimEnv/Micro-XRCE-DDS-Agent/build \
-    && ldconfig \
-    && rm -rf /DroneSimEnv/Micro-XRCE-DDS-Agent
-
-
-########################################################################
 # drone ROS 2 workspace
 ########################################################################
-# 최종 drone 스테이지는 DDS Agent 위에서 사용자 ROS 2 workspace와 PX4 메시지를 빌드합니다.
+# 최종 drone 스테이지는 공통 ROS 2 이미지에서 사용자 ROS 2 workspace와 PX4 메시지를 빌드합니다.
 # Gazebo 토픽 변환은 simulation 이미지에 설치된 ROS-Gazebo 브리지가 담당합니다.
-FROM ros2-dds AS drone
+FROM ${ROS2_JAZZY_IMAGE} AS drone
+SHELL ["/bin/bash", "-c"]
 
 # 호스트의 drone src만 복사하고 이 서비스의 workspace 루트를 작업 경로로 사용합니다.
 WORKDIR /DroneSimEnv/drone_ws
@@ -137,7 +105,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # 검증할 tmuxinator 버전을 고정해 YAML의 pane 구성과 시작 설정을 같은 구현으로 해석합니다.
 RUN gem install tmuxinator --version 3.4.2 --no-document
 
-# 컨테이너 시작 시 YAML의 그룹 초기화·좌우 분할·Agent 실행을 수행하고 drone 세션에 접속합니다.
+# 컨테이너 시작 시 YAML의 그룹 초기화와 작업 셸·RViz2 창 생성을 수행하고 drone 세션에 접속합니다.
 WORKDIR /DroneSimEnv/drone_ws
 COPY drone/drone.yml /DroneSimEnv/drone.yml
 ENTRYPOINT ["tmuxinator", "start", "-p", "/DroneSimEnv/drone.yml"]

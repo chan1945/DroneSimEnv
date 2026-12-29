@@ -1,0 +1,58 @@
+# Ubuntu 24.04에서 MAVLink Router와 Micro XRCE-DDS Agent를 빌드해 통신 이미지에 설치합니다.
+########################################################################
+# 통신 도구 빌드 환경
+########################################################################
+FROM ubuntu:24.04 AS builder
+# 패키지 설치 중 대화형 설정을 생략하고 두 빌드의 공통 의존성을 설치합니다.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    cmake \
+    git \
+    libasio-dev \
+    libssl-dev \
+    libtinyxml2-dev \
+    libyaml-cpp-dev \
+    meson \
+    ninja-build \
+    pkg-config \
+    python3-future \
+    python3-lxml \
+    python3-setuptools \
+    python3-wheel
+
+########################################################################
+# MAVLink Router
+########################################################################
+# 메시지 정의 하위 모듈을 포함하고 서비스 등록 없이 실행 파일을 설치합니다.
+RUN git clone --recursive --branch v4 --depth 1 \
+        https://github.com/mavlink-router/mavlink-router.git /src/router \
+    && meson setup /src/router/build /src/router -Dsystemdsystemunitdir= \
+    && meson install -C /src/router/build
+
+########################################################################
+# DDS Agent
+########################################################################
+# sim_build.sh가 준비한 v2.4.3과 호환 라이브러리를 함께 빌드하고 SITL에 불필요한 P2P를 끕니다.
+COPY tools/_git_clones/Micro-XRCE-DDS-Agent /src/agent
+RUN cmake -S /src/agent -B /src/agent/build -DUAGENT_P2P_PROFILE=OFF \
+    && cmake --build /src/agent/build --parallel "$(nproc)" \
+    && cmake --install /src/agent/build
+
+########################################################################
+# 통신 실행 환경
+########################################################################
+FROM ubuntu:24.04
+# 런타임 라이브러리와 접속 후 프로세스를 확인할 ps를 설치합니다.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libssl3t64 \
+    libtinyxml2-10 \
+    libyaml-cpp0.8 \
+    procps \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=builder /usr/bin/mavlink-routerd /usr/local/bin/mavlink-routerd
+COPY --from=builder /usr/local/ /usr/local/
+# 공유 라이브러리 캐시를 갱신하고 두 실행 파일의 설치 경로를 확인합니다.
+RUN ldconfig \
+    && command -v mavlink-routerd \
+    && command -v MicroXRCEAgent
