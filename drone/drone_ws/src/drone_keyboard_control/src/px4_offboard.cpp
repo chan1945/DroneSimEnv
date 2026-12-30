@@ -198,7 +198,7 @@ class Px4Offboard : public rclcpp::Node {
         active_ = true;
         await_liftoff_ = true;
         control_.reset(position(*local_), local_->heading);
-        finish(true, "Offboard 시동 완료. Shift를 눌러 이륙하십시오.");
+        finish(true, "Offboard 시동 완료. R을 눌러 이륙하십시오.");
       }
     } else if (time - stream_since_ >= 1.1) {
       if (offboard())

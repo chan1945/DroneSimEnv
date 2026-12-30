@@ -1,4 +1,4 @@
-// 실제 비행 없이 조합 키, 포커스 복귀, NED 변환과 축별 정지 목표를 검증한다.
+// 단일 키 입력, 반복 만료, NED 변환과 축별 정지 목표를 검증한다.
 #include "keyboard.hpp"
 #include <gtest/gtest.h>
 
@@ -6,42 +6,45 @@ namespace flight {
 const Vector origin{};    // 원점 위치와 세 축 정지 속도를 공통으로 나타낸다.
 const Command neutral{};  // 이동과 회전이 모두 없는 표본이다.
 
-// 반대 키 상쇄, 양쪽 수식 키, 대각선 속력과 회전 부호를 확인한다.
-TEST(Keyboard, Chords) {
-  const double diagonal = 2 / std::sqrt(2);  // 대각선에서 각 축이 담당할 속력이다.
-  EXPECT_EQ(velocity_for_keys({Key::S, Key::A}), (Command{-diagonal, diagonal, 0, 0}));
-  EXPECT_EQ(velocity_for_keys({Key::W, Key::D, Key::Q}), (Command{diagonal, -diagonal, 0, M_PI / 4}));
-  EXPECT_EQ(velocity_for_keys({Key::W, Key::ShiftR, Key::E}), (Command{diagonal, 0, diagonal, -M_PI / 4}));
-  EXPECT_EQ(velocity_for_keys({Key::ShiftL, Key::ShiftR}), (Command{0, 0, 2, 0}));
-  EXPECT_EQ(velocity_for_keys({Key::CtrlR}), (Command{0, 0, -2, 0}));
-  EXPECT_EQ(velocity_for_keys({Key::W, Key::S, Key::A, Key::D, Key::ShiftL, Key::CtrlL, Key::Q, Key::E}),
-            neutral);
+// 모든 키의 축과 방향, 한 번에 여러 문자가 도착할 때 마지막 명령을 확인한다.
+TEST(Keyboard, SingleAxis) {
+  EXPECT_EQ(velocity_for_key('w'), (Command{2, 0, 0, 0}));
+  EXPECT_EQ(velocity_for_key('s'), (Command{-2, 0, 0, 0}));
+  EXPECT_EQ(velocity_for_key('a'), (Command{0, 2, 0, 0}));
+  EXPECT_EQ(velocity_for_key('d'), (Command{0, -2, 0, 0}));
+  EXPECT_EQ(velocity_for_key('r'), (Command{0, 0, 2, 0}));
+  EXPECT_EQ(velocity_for_key('f'), (Command{0, 0, -2, 0}));
+  EXPECT_EQ(velocity_for_key('q'), (Command{0, 0, 0, M_PI / 4}));
+  EXPECT_EQ(velocity_for_key('e'), (Command{0, 0, 0, -M_PI / 4}));
+  KeyState state;  // 같은 읽기에 포함된 마지막 유효 키를 확인한다.
+  EXPECT_EQ(state.apply("WdrQ?", {}).key, 'q');
 }
 
-// 키코드 표본으로 발행 직전 메시지를 검사하고 포커스 복귀 시 반복 입력을 차단한다.
-TEST(Keyboard, FocusAndRepeat) {
-  KeyState state;  // 실제 X 서버 대신 세 물리 키만 등록해 같은 상태 전이를 실행한다.
-  state.codes = {{25, Key::W}, {33, Key::P}, {50, Key::ShiftL}};
-  // 최초 활성화 시 누른 키가 없는 서버 스냅샷을 반환한다.
-  ASSERT_TRUE(state.activate_if_needed([] { return std::set<unsigned>{}; }));
-  const auto moving =
-      make_command(state.apply({{true, 25, 10}, {true, 50, 11}}).pressed);  // W+Shift 메시지다.
-  EXPECT_EQ(moving.header.frame_id, "base_footprint");
-  EXPECT_NEAR(moving.twist.linear.x, std::sqrt(2), 1e-9);
-  EXPECT_NEAR(moving.twist.linear.z, std::sqrt(2), 1e-9);
-  const auto forward = make_command(state.apply({{false, 50, 20}}).pressed);  // Shift만 해제한다.
-  EXPECT_EQ(forward.twist.linear.x, 2);
-  EXPECT_EQ(forward.twist.linear.y, 0);
-  EXPECT_EQ(forward.twist.linear.z, 0);
-  state.deactivate();
-  EXPECT_EQ(make_command(state.apply({}).pressed).twist, Twist{}.twist);
-  // 복귀할 때 이미 누른 W를 서버 키맵으로 재현한다.
-  ASSERT_TRUE(state.activate_if_needed([] { return std::set<unsigned>{25}; }));
-  EXPECT_EQ(make_command(state.apply({{false, 25, 30}, {true, 25, 30}}).pressed).twist, Twist{}.twist);
-  EXPECT_EQ(make_command(state.apply({{false, 25, 40}, {true, 25, 41}}).pressed).twist.linear.x, 2);
-  EXPECT_TRUE(state.apply({{true, 33, 50}}).arm);
-  EXPECT_FALSE(state.apply({{false, 33, 60}, {true, 33, 60}}).arm);
-  EXPECT_TRUE(state.apply({{false, 33, 70}, {true, 33, 71}, {false, 33, 72}}).arm);
+// 두 번으로 나뉜 방향키와 기능키가 이동 또는 시동을 유발하지 않게 한다.
+TEST(Keyboard, EscapeSequences) {
+  KeyState state;  // 잘린 제어 시퀀스를 다음 표본까지 기억한다.
+  EXPECT_EQ(state.apply("\x1b[", {}).key, 0);
+  EXPECT_EQ(state.apply("A", {}).key, 0);
+  EXPECT_FALSE(state.apply("\x1bOP", {}).arm);
+  EXPECT_EQ(state.apply("\x1b[1;2Dw", {}).key, 'w');
+}
+
+// 최초 반복 전과 반복 중 만료 경계를 실제 대기 없이 검사한다.
+TEST(Keyboard, RepeatDelay) {
+  using namespace std::chrono_literals;
+  KeyState state;  // 시간 경과에 따른 마지막 키를 추적한다.
+  const Clock::time_point start{};  // 단조 시계의 기준점이다.
+  EXPECT_EQ(state.apply("w", start).key, 'w');
+  EXPECT_EQ(state.apply("", start + 500ms).key, 'w');
+  EXPECT_EQ(state.apply("W", start + 600ms).key, 'w');
+  EXPECT_EQ(state.apply("", start + 799ms).key, 'w');
+  EXPECT_EQ(state.apply("", start + 800ms).key, 0);
+  EXPECT_EQ(state.apply("a", start + 900ms).key, 'a');
+  EXPECT_EQ(state.apply("?", start + 1650ms).key, 0);
+  EXPECT_EQ(state.apply("rr", start + 1700ms).key, 'r');
+  EXPECT_EQ(state.apply("E", start + 1800ms).key, 'e');
+  EXPECT_EQ(state.apply("", start + 2300ms).key, 'e');
+  EXPECT_EQ(state.apply("", start + 2550ms).key, 0);
 }
 
 // 지상 위치를 유지하고 회전 해제 순간의 실측 기수를 고정한다.

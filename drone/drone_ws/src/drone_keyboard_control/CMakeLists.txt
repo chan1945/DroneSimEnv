@@ -11,11 +11,9 @@ find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(px4_msgs REQUIRED)
-find_package(X11 REQUIRED)
 
-add_executable(keyboard_teleop src/keyboard_teleop.cpp src/xterm_input.cpp)
+add_executable(keyboard_teleop src/keyboard_teleop.cpp src/terminal_input.cpp)
 ament_target_dependencies(keyboard_teleop rclcpp geometry_msgs std_srvs)
-target_link_libraries(keyboard_teleop X11::X11)
 
 add_executable(px4_offboard src/px4_offboard.cpp)
 ament_target_dependencies(px4_offboard rclcpp geometry_msgs std_srvs px4_msgs)

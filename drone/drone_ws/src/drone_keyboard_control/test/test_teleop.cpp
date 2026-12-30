@@ -36,24 +36,22 @@ TEST(Keyboard, PublishAndArm) {
   };
   // 같은 프로세스의 두 엔드포인트가 서로를 발견한 뒤에만 입력을 시작한다.
   ASSERT_TRUE(wait_for([&] { return sub->get_publisher_count() && peer->count_clients("teleop/arm"); }));
-  keyboard->update({{Key::W}, false});
+  keyboard->update({'w', false});
   // 구독자가 첫 전진 명령을 실제로 받을 때까지 기다린다.
   ASSERT_TRUE(wait_for([&] { return latest.twist.linear.x == 2; }));
   EXPECT_EQ(latest.header.frame_id, "base_footprint");
-  KeyState state;  // P의 키코드만 등록해 반복과 새 누름을 생성한다.
-  state.codes = {{33, Key::P}};
-  // 초기 활성화 때 서버에 눌린 키가 없음을 나타낸다.
-  state.activate_if_needed([] { return std::set<unsigned>{}; });
-  keyboard->update(state.apply({{true, 33, 10}}));
-  keyboard->update({{Key::P}, true});
-  // 같은 주기의 두 요청 중 첫 응답을 기다린다.
+  KeyState state;  // 연속 P를 하나의 요청으로 묶는다.
+  const Clock::time_point start{};  // 실제 서비스 대기 시간과 분리한 입력 시각이다.
+  keyboard->update(state.apply("P", start));
+  keyboard->update({0, true});
+  // 미응답 중의 중복 요청을 무시한다.
   ASSERT_TRUE(wait_for([&] { return calls == 1; }));
   executor.spin_all(100ms);
-  keyboard->update(state.apply({{false, 33, 20}, {true, 33, 20}}));
+  keyboard->update(state.apply("p", start + 500ms));
   executor.spin_all(100ms);
   EXPECT_EQ(calls, 1);
-  keyboard->update(state.apply({{false, 33, 30}, {true, 33, 31}, {false, 33, 32}}));
-  // 실제로 해제 후 다시 누른 P에는 두 번째 요청이 전달되어야 한다.
+  keyboard->update(state.apply("p", start + 750ms));
+  // 입력이 만료된 뒤에는 다시 요청할 수 있다.
   EXPECT_TRUE(wait_for([&] { return calls == 2; }));
   EXPECT_EQ(latest.twist, Twist{}.twist);
 }
