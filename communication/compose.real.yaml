@@ -1,0 +1,20 @@
+# Jetson에서 실기체 통신만 별도 Compose 프로젝트로 실행합니다.
+name: dronesimenv-real
+services:
+  communication:
+    image: dronesimenv/communication:real
+    build:
+      context: ..
+      dockerfile: communication/Dockerfile.communication
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      # MAVLINK_PORT는 두 지상국으로 전송할 UDP 포트를 지정합니다.
+      MAVLINK_PORT: "${MAVLINK_PORT:-14550}"
+    # 장치가 없는 상태에서도 시작하고 재연결된 USB UART와 udev 별칭을 감지합니다.
+    volumes:
+      - /dev:/host-dev:ro
+    device_cgroup_rules:
+      - "c 188:* rw"
+      - "c 166:* rw"
+    command: ["python3", "-u", "/opt/communication/supervisor.py"]

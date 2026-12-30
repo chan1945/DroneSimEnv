@@ -5,6 +5,11 @@ services:
     build:
       context: ..
       dockerfile: communication/Dockerfile.communication
+      args:
+        # sim_build.sh가 내려받은 Agent 소스를 재사용합니다.
+        AGENT_SOURCE: cached
+        # 시뮬레이션 호스트에서는 사용 가능한 코어 수를 사용합니다.
+        BUILD_JOBS: ""
     # PX4의 루프백 UDP와 ROS 2의 Fast DDS 공유 메모리를 함께 사용합니다.
     network_mode: host
     ipc: host

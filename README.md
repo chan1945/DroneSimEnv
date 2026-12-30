@@ -122,6 +122,43 @@ Press any key or Ctrl+C in the original terminal to run
 `docker compose down --remove-orphans`. This removes every project container,
 including services without a window. Images and the Git cache remain available.
 
+### Standalone communication on Jetson Orin Nano 8GB
+
+Run these commands from the repository root on the ARM64 Jetson with Docker
+Compose and BuildKit. The standalone build fetches Agent v2.4.3 directly and
+defaults to two parallel compile jobs. The real project uses host networking
+and a separate image tag. Stop the simulation before using the same host for hardware.
+
+```bash
+docker compose -f communication/compose.real.yaml build communication
+docker compose -f communication/compose.real.yaml up -d --no-build communication
+docker compose -f communication/compose.real.yaml logs -f communication
+```
+
+Configure persistent host udev aliases pointing to the appropriate ttyUSB or
+ttyACM devices. The container reads host aliases under `/host-dev` so it can
+detect devices added after startup. Both links use 921600 bps.
+
+| Host alias | Pixhawk link | Receiver check |
+| --- | --- | --- |
+| `/dev/pixhawk_mavlink` | MAVLink Router | Check live heartbeat and telemetry at 100.73.40.80 and 100.71.165.38 on UDP 14550. |
+| `/dev/pixhawk_dds` | Micro XRCE-DDS Agent (serial) | Check the Agent session and receive a VehicleStatus sample on a ROS 2 host with matching px4_msgs and DDS domain. |
+
+To change both destinations' ports, prefix the `up` command with
+`MAVLINK_PORT=14551`. Start with one adapter absent, connect it, then unplug
+and reconnect each adapter separately. Check that the other process keeps its
+PID and continues delivering data while only the affected link restarts.
+
+```bash
+ls -l /dev/pixhawk_mavlink /dev/pixhawk_dds
+docker compose -f communication/compose.real.yaml top communication
+# On the ROS 2 receiver, select the exact topic name reported by PX4.
+ros2 topic list | grep vehicle_status
+ros2 topic echo /fmu/out/vehicle_status_v1 --qos-reliability best_effort --once
+# On the Jetson, stop the standalone project.
+docker compose -f communication/compose.real.yaml down
+```
+
 ### Add a service
 
 Create a directory such as `worker/` with its own Dockerfile and

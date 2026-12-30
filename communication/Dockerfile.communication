@@ -1,4 +1,6 @@
 # Ubuntu 24.04에서 MAVLink Router와 Micro XRCE-DDS Agent를 빌드해 통신 이미지에 설치합니다.
+# AGENT_SOURCE는 단독 빌드에서 원격 소스를, 시뮬레이션에서 호스트 캐시를 선택합니다.
+ARG AGENT_SOURCE=remote
 ########################################################################
 # 통신 도구 빌드 환경
 ########################################################################
@@ -19,7 +21,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     python3-future \
     python3-lxml \
     python3-setuptools \
-    python3-wheel
+    python3-wheel \
+    && rm -rf /var/lib/apt/lists/*
 
 ########################################################################
 # MAVLink Router
@@ -31,12 +34,25 @@ RUN git clone --recursive --branch v4 --depth 1 \
     && meson install -C /src/router/build
 
 ########################################################################
-# DDS Agent
+# DDS Agent 소스
 ########################################################################
-# sim_build.sh가 준비한 v2.4.3과 호환 라이브러리를 함께 빌드하고 SITL에 불필요한 P2P를 끕니다.
+# Jetson에서는 시뮬레이션용 저장소를 준비하지 않고 Agent만 내려받습니다.
+FROM builder AS remote
+RUN git clone --depth 1 --branch v2.4.3 \
+        https://github.com/eProsima/Micro-XRCE-DDS-Agent.git /src/agent
+
+# 시뮬레이션에서는 sim_build.sh가 준비한 같은 버전을 사용합니다.
+FROM builder AS cached
 COPY tools/_git_clones/Micro-XRCE-DDS-Agent /src/agent
+
+########################################################################
+# DDS Agent 빌드
+########################################################################
+FROM ${AGENT_SOURCE} AS agent
+# BUILD_JOBS는 메모리 사용량을 줄이기 위해 동시 컴파일 수를 제한합니다.
+ARG BUILD_JOBS=2
 RUN cmake -S /src/agent -B /src/agent/build -DUAGENT_P2P_PROFILE=OFF \
-    && cmake --build /src/agent/build --parallel "$(nproc)" \
+    && cmake --build /src/agent/build --parallel "${BUILD_JOBS:-$(nproc)}" \
     && cmake --install /src/agent/build
 
 ########################################################################
@@ -49,9 +65,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libtinyxml2-10 \
     libyaml-cpp0.8 \
     procps \
+    python3-minimal \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /usr/bin/mavlink-routerd /usr/local/bin/mavlink-routerd
-COPY --from=builder /usr/local/ /usr/local/
+COPY --from=agent /usr/local/ /usr/local/
+COPY communication/communication_ws/supervisor.py /opt/communication/supervisor.py
 # 공유 라이브러리 캐시를 갱신하고 두 실행 파일의 설치 경로를 확인합니다.
 RUN ldconfig \
     && command -v mavlink-routerd \
