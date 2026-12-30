@@ -34,7 +34,7 @@ Usage:
   $0
   $0 --help
 
-Builds shared images and all registered Compose services.
+Builds the shared ROS 2 image and all registered Compose services.
 Before building, this script prepares Git sources in:
   ${GIT_CLONE_DIR}
 EOF
@@ -221,7 +221,8 @@ main() {
     cd "${PROJECT_ROOT}"
     docker compose -f compose.yaml config --quiet
     prepare_git_sources
-    docker compose -f tools/docker/compose.yaml build
+    docker build -f tools/docker/Dockerfile.ros2_jazzy \
+        -t dronesimenv/ros2_jazzy:ubuntu24.04 .
     docker compose -f compose.yaml build
     echo "All DroneSimEnv images are ready."
 }

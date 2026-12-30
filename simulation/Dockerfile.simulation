@@ -1,7 +1,7 @@
 # 공통 ROS 2 이미지에 PX4 SITL·Gazebo·ROS-Gazebo 브리지와 simulation workspace를 설치·빌드하는 Dockerfile입니다.
 # simulation.yml이 모델·월드 선택과 tmux 세션 구성을 관리하고 빌드된 PX4 실행 파일을 호출합니다.
 # ROS2_JAZZY_IMAGE: sim_build.sh가 먼저 빌드한 공통 ROS 2 이미지의 태그를 받아 FROM에서 사용합니다.
-ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
+ARG ROS2_JAZZY_IMAGE=dronesimenv/ros2_jazzy:ubuntu24.04
 
 ########################################################################
 # simulation 이미지 기반

@@ -1,0 +1,64 @@
+# Ubuntu 24.04에 세 GUI 서비스가 공유하는 개발 도구와 ROS 2 Jazzy를 설치합니다.
+
+########################################################################
+# 공통 기본 도구
+########################################################################
+FROM ubuntu:24.04
+
+# DEBIAN_FRONTEND: apt가 대화형 설정 화면을 열지 않도록 noninteractive를 지정해 자동 빌드가 대기하지 않게 합니다.
+ENV DEBIAN_FRONTEND=noninteractive
+# 이후 RUN 명령은 Bash로 실행해 source와 Bash 구문을 사용할 수 있게 합니다.
+SHELL ["/bin/bash", "-c"]
+
+# 공통 명령행 도구를 한 레이어에 설치하고 apt 목록을 제거해 서비스 이미지들이 설치 결과를 공유하게 합니다.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    cmake \
+    curl \
+    git \
+    gnupg2 \
+    locales \
+    lsb-release \
+    python3-pip \
+    software-properties-common \
+    sudo \
+    tmux \
+    tzdata \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+
+########################################################################
+# ROS 2 Jazzy
+########################################################################
+
+# en_US.UTF-8 로케일을 생성하고 시스템 기본 로케일을 설정해 ROS 도구와 터미널의 문자 처리를 맞춥니다.
+RUN locale-gen en_US.UTF-8 \
+    && update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+# LANG: 개별 로케일 항목이 지정되지 않았을 때 en_US.UTF-8을 기본 문자·언어 설정으로 사용합니다.
+ENV LANG=en_US.UTF-8
+# LC_ALL: 다른 로케일 항목보다 우선하여 모든 범주에 en_US.UTF-8을 적용합니다.
+ENV LC_ALL=en_US.UTF-8
+
+# 공식 Noble용 ros2-apt-source 패키지가 apt 저장소와 서명 키를 등록하고 이후 키 갱신도 관리합니다.
+# 새 root Bash 셸에서 ROS 환경을 사용할 수 있도록 setup.bash 로드를 .bashrc에 추가합니다.
+RUN add-apt-repository --yes --no-update universe \
+    && curl -fsSL \
+        https://github.com/ros-infrastructure/ros-apt-source/releases/download/1.3.0/ros2-apt-source_1.3.0.noble_all.deb \
+        -o /tmp/ros2-apt-source.deb \
+    && echo "f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296  /tmp/ros2-apt-source.deb" \
+        | sha256sum --check \
+    && dpkg -i /tmp/ros2-apt-source.deb \
+    && rm /tmp/ros2-apt-source.deb \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ros-dev-tools \
+        ros-jazzy-ament-cmake-clang-format \
+        ros-jazzy-bondcpp \
+        ros-jazzy-desktop \
+        ros-jazzy-vision-msgs \
+    && rm -rf /var/lib/apt/lists/* \
+    && rosdep init \
+    && rosdep update \
+    && echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc

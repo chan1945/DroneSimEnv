@@ -2,14 +2,14 @@
 services:
   simulation:
     extends:
-      file: ../tools/docker/runtime.yaml
+      file: ../tools/runtime.yaml
       # DRONESIMENV_RUNTIME은 실행 호스트에 맞는 공통 설정을 선택합니다.
       service: ${DRONESIMENV_RUNTIME:-linux}
-    image: dronesimenv/simulation:cuda13.5.0
+    image: dronesimenv/simulation:ubuntu24.04
     container_name: simulation
     build:
       context: ..
-      dockerfile: tools/docker/Dockerfile.simulation
+      dockerfile: simulation/Dockerfile.simulation
     labels:
       dronesimenv.terminal: "true"
       dronesimenv.title: "Simulation (PX4)"

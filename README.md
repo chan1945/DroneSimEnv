@@ -7,7 +7,7 @@
   https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/
 - xterm — opens a terminal window on the Ubuntu GNOME or WSL2 host
 - Git — downloads the cached external source code before Docker builds images
-- Network access — needed to download the CUDA base image, package dependencies,
+- Network access — needed to download the Ubuntu base image, package dependencies,
   QGroundControl and any missing external Git sources
 
 Install xterm before running the project:
@@ -111,11 +111,11 @@ Micro-XRCE-DDS-Agent v2.4.3. Later builds reuse valid cached copies and only
 download a requested ref when that cache does not have it. Do not edit files in
 this folder; the script stops rather than overwriting unexpected changes.
 
-Compose builds the shared CUDA and ROS 2 images from
-`tools/docker/compose.yaml`, then builds all services registered in the root
+`sim_build.sh` builds the shared ROS 2 Jazzy image from
+`tools/docker/Dockerfile.ros2_jazzy`, then builds all services registered in the root
 `compose.yaml`. Each service owns its build context, mounts and terminal labels.
 The three GUI services inherit Linux or WSLg settings from
-`tools/docker/runtime.yaml`. The run script selects WSLg automatically.
+`tools/runtime.yaml`. The run script selects WSLg automatically.
 
 Keep the original terminal open. Closing an xterm detaches its tmux client.
 Press any key or Ctrl+C in the original terminal to run
@@ -190,7 +190,7 @@ and how settings are reset between runs.
 
 ## Included Software
 
-All services use Ubuntu 24.04. The three GUI services also use CUDA 13.5.0 and ROS 2 Jazzy.
+All services use Ubuntu 24.04. The three GUI services also use ROS 2 Jazzy.
 
 ```
 simulation
@@ -216,21 +216,16 @@ communication
 
 ```text
 ubuntu:24.04
+├─ dronesimenv/ros2_jazzy:ubuntu24.04
+│  ├─ dronesimenv/drone:ubuntu24.04
+│  ├─ dronesimenv/simulation:ubuntu24.04
+│  └─ dronesimenv/ground:ubuntu24.04
 └─ dronesimenv/communication:ubuntu24.04
-
-nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
-└─ dronesimenv/base_amd64:cuda13.5.0
-   └─ dronesimenv/ros2_jazzy:cuda13.5.0-jazzy
-      ├─ dronesimenv/drone:cuda13.5.0
-      ├─ dronesimenv/simulation:cuda13.5.0
-      └─ dronesimenv/ground:cuda13.5.0
 ```
 
-## CUDA requirement
+## NVIDIA graphics
 
-The host NVIDIA driver and NVIDIA Container Toolkit must support the CUDA 13.5.0
-image. After building the images, verify GPU access with the following command.
-
-```bash
-docker run --rm --gpus all dronesimenv/base_amd64:cuda13.5.0 nvidia-smi
-```
+The three GUI services request GPU access through the NVIDIA Container Toolkit.
+While the simulation is running on Ubuntu, run `nvidia-smi` on the host.
+Match graphics process IDs against `docker top simulation`, `docker top drone`
+and `docker top ground` to check Gazebo, RViz2 and QGroundControl individually.
