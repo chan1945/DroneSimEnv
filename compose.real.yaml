@@ -1,0 +1,5 @@
+# Jetson에서 기체 측 서비스만 하나의 프로젝트로 관리합니다.
+name: dronesimenv-real
+include:
+  - ./drone/compose.real.yaml
+  - ./communication/compose.real.yaml

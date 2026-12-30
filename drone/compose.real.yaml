@@ -1,0 +1,14 @@
+# Jetson에서 공용 ROS 2 소스를 이미지에 설치하고 SSH 사용자의 접속을 기다립니다.
+services:
+  drone:
+    image: dronesimenv/drone:real
+    build:
+      context: ..
+      dockerfile: drone/Dockerfile.drone.real
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    environment:
+      # ROS_DOMAIN_ID로 같은 도메인의 ROS 2 노드를 찾습니다.
+      ROS_DOMAIN_ID: "${ROS_DOMAIN_ID:-0}"
+    command: ["sleep", "infinity"]

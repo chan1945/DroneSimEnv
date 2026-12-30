@@ -122,6 +122,67 @@ Press any key or Ctrl+C in the original terminal to run
 `docker compose down --remove-orphans`. This removes every project container,
 including services without a window. Images and the Git cache remain available.
 
+## Real aircraft on Jetson Orin Nano 8GB
+
+Use a native ARM64 Jetson with Docker Engine, BuildKit, Compose 2.30+,
+Git, Internet access and permission to use Docker. Check that Docker starts
+at boot. Run from the repository root on the Jetson.
+
+```bash
+uname -m
+docker info --format '{{.Architecture}}'
+docker compose version
+systemctl is-enabled docker
+# If disabled, enable Docker at boot.
+sudo systemctl enable docker
+./tools/real_build.sh
+./tools/real_run.sh
+docker compose -f compose.real.yaml ps -a
+docker compose -f compose.real.yaml logs --tail 50 communication
+```
+
+The first build compiles both services sequentially. Drone copies
+`drone/drone_ws/src/` into its Ubuntu 24.04 image and builds against Jazzy
+ros-base and px4_msgs release/1.16 at `392e831c1f659429ca83902e66820d7094591410`.
+Neither build needs the simulation Git cache. Build only the changed service
+while the old containers run, then apply the local images when ready.
+
+```bash
+./tools/real_build.sh drone
+# For communication changes, build this target instead.
+./tools/real_build.sh communication
+# Apply changes and start all services, including manually stopped ones.
+./tools/real_run.sh
+```
+
+SSH into the Jetson with a terminal. Drone waits in `sleep infinity`.
+Bash loads ROS 2 and the installed workspace. Start control manually
+in an isolated test environment with the flight controller disconnected.
+
+```bash
+docker compose -f compose.real.yaml exec drone bash
+# Inside the container
+ros2 pkg prefix drone_keyboard_control
+ros2 launch drone_keyboard_control keyboard_control.launch.xml
+```
+
+Both services use host networking. Set `ROS_DOMAIN_ID` (default 0) and
+`MAVLINK_PORT` (default 14550) consistently when starting the project.
+Communication waits for UART devices. Both containers use `unless-stopped`
+and recover after a reboot. A manual stop persists across reboots.
+Docker restarts the container if it fails. Relaunch any interactive nodes
+after leaving the shell or losing SSH.
+
+```bash
+docker compose -f compose.real.yaml stop drone
+docker compose -f compose.real.yaml ps -a
+docker compose -f compose.real.yaml start drone
+```
+
+The standalone commands below share the same `dronesimenv-real` project
+and communication service. Use the integrated file for project management
+once both services are installed. See the [Jetson verification checklist](docs/jetson-validation.md).
+
 ### Standalone communication on Jetson Orin Nano 8GB
 
 Run these commands from the repository root on the ARM64 Jetson with Docker
